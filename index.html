@@ -218,6 +218,21 @@ var COLORS = [
 
 var PEER_PREFIX = 'quizbzz-';
 
+var PEER_CONFIG = {
+    debug: 1,
+    host: '0.peerjs.com',
+    port: 443,
+    secure: true,
+    path: '/',
+    config: {
+        iceServers: [
+            {urls: 'stun:stun.l.google.com:19302'},
+            {urls: 'stun:stun1.l.google.com:19302'},
+            {urls: 'stun:stun2.l.google.com:19302'}
+        ]
+    }
+};
+
 // ── State ──
 var peer = null;
 var hostConns = [];    // host: array of { conn, name, color, index }
@@ -289,15 +304,8 @@ function initHost(){
 
 function createHostPeer(code){
     if(peer) peer.destroy();
-    peer = new Peer(PEER_PREFIX + code, {
-        debug: 1,
-        config: {
-            iceServers: [
-                {urls: 'stun:stun.l.google.com:19302'},
-                {urls: 'stun:stun1.l.google.com:19302'}
-            ]
-        }
-    });
+    var opts = JSON.parse(JSON.stringify(PEER_CONFIG));
+    peer = new Peer(PEER_PREFIX + code, opts);
 
     peer.on('open',function(id){
         document.getElementById('roomStatus').textContent = '✓ Room ready — share the code!';
@@ -514,15 +522,8 @@ function attemptConnect(code){
     joinBtn.textContent = 'Connecting...';
 
     if(peer) peer.destroy();
-    peer = new Peer(undefined,{
-        debug: 1,
-        config: {
-            iceServers: [
-                {urls: 'stun:stun.l.google.com:19302'},
-                {urls: 'stun:stun1.l.google.com:19302'}
-            ]
-        }
-    });
+    var opts = JSON.parse(JSON.stringify(PEER_CONFIG));
+    peer = new Peer(undefined, opts);
 
     peer.on('open',function(){
         playerConn = peer.connect(PEER_PREFIX + code, {reliable:true, serialization:'json'});
