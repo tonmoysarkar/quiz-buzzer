@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Quiz Buzzer">
+    <title>Quiz Buzzer</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script>if(typeof Peer==='undefined'){document.addEventListener('DOMContentLoaded',function(){document.body.innerHTML='<div style="padding:40px;color:#fff;text-align:center;font-family:sans-serif"><h2>Loading Error</h2><p style="color:#aaa;margin-top:12px">Could not load PeerJS. Make sure you have internet access and reload the page.</p><button onclick="location.reload()" style="margin-top:20px;padding:12px 24px;background:#ff6b6b;border:none;color:#fff;border-radius:8px;font-size:1rem">Reload</button></div>'})}</script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a2e;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px;padding-top:max(30px,env(safe-area-inset-top));padding-bottom:max(20px,env(safe-area-inset-bottom));color:#fff}
+
+        .screen{display:none;width:100%;max-width:500px;flex-direction:column;align-items:center}
+        .screen.active{display:flex}
+
+        /* ── Shared ── */
+        .title{font-size:1.8rem;font-weight:700;text-transform:uppercase;letter-spacing:3px;text-shadow:0 0 20px rgba(255,65,65,0.5);margin-bottom:.3rem}
+        .subtitle{color:#888;font-size:.85rem;margin-bottom:1.5rem;text-align:center}
+        .pill-btn{padding:14px 20px;border:none;border-radius:12px;color:#fff;font-size:1.1rem;font-weight:700;cursor:pointer;width:100%;text-transform:uppercase;letter-spacing:2px;margin-bottom:10px;transition:transform .1s}
+        .pill-btn:active{transform:scale(.97)}
+        .pill-btn:disabled{opacity:.4;pointer-events:none}
+        .small-btn{background:rgba(255,255,255,.08);border:1px solid #444;color:#aaa;font-size:.75rem;padding:6px 14px;border-radius:8px;cursor:pointer;text-transform:uppercase;letter-spacing:1px}
+        .small-btn:active{background:rgba(255,255,255,.15)}
+        .text-input{background:rgba(255,255,255,.08);border:1px solid #444;border-radius:10px;color:#fff;padding:12px 16px;font-size:1.1rem;outline:none;width:100%;text-align:center;-webkit-user-select:text;user-select:text}
+        .text-input:focus{border-color:#ff6b6b}
+        .text-input::placeholder{color:#555}
+        .status-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+        .status-dot.green{background:#2ecc71}
+        .status-dot.yellow{background:#f39c12}
+        .status-dot.red{background:#e74c3c}
+
+        /* ── Role Select ── */
+        .role-card{width:100%;padding:30px 20px;border-radius:16px;cursor:pointer;text-align:center;margin-bottom:14px;transition:transform .1s;border:none;display:block}
+        .role-card:active{transform:scale(.96)}
+        .role-card .icon{font-size:3rem;margin-bottom:10px}
+        .role-card h2{font-size:1.3rem;margin-bottom:6px}
+        .role-card p{color:rgba(255,255,255,.7);font-size:.85rem}
+        .host-card{background:linear-gradient(135deg,#6c5ce7,#a55eea)}
+        .player-card{background:linear-gradient(135deg,#e74c3c,#c0392b)}
+
+        /* ── Host Lobby ── */
+        .room-code-display{background:rgba(255,255,255,.08);border:2px dashed #666;border-radius:16px;padding:20px;text-align:center;width:100%;margin-bottom:1rem}
+        .room-code-display .label{color:#888;font-size:.75rem;text-transform:uppercase;letter-spacing:2px;margin-bottom:6px}
+        .room-code-display .code{font-size:3rem;font-weight:900;letter-spacing:12px;color:#ff6b6b;font-family:monospace}
+        .player-count{color:#888;font-size:.85rem;margin-bottom:1rem}
+        .connected-list{width:100%;margin-bottom:1rem}
+        .connected-player{display:flex;align-items:center;padding:10px 14px;margin-bottom:6px;border-radius:10px;animation:slide-in .2s ease}
+        .connected-player .dot{width:14px;height:14px;border-radius:50%;margin-right:10px;flex-shrink:0}
+        .connected-player .pname{flex:1;font-size:1rem;font-weight:600}
+        .connected-player .pstatus{font-size:.75rem;color:#888}
+
+        /* ── Host Game ── */
+        .top-bar{width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:.8rem;flex-wrap:wrap;gap:6px}
+        .round-label{color:#888;font-size:.8rem;text-transform:uppercase;letter-spacing:2px}
+        .buzzer-status{width:100%;text-align:center;padding:12px;border-radius:10px;margin-bottom:1rem;font-weight:700;font-size:1rem}
+        .buzzer-status.open{background:rgba(46,204,113,.15);color:#2ecc71;border:1px solid rgba(46,204,113,.3)}
+        .buzzer-status.locked{background:rgba(231,76,60,.15);color:#e74c3c;border:1px solid rgba(231,76,60,.3)}
+        .host-controls{display:flex;gap:8px;width:100%;margin-bottom:1rem}
+        .host-controls .pill-btn{font-size:.85rem;padding:12px}
+        .lock-btn{background:linear-gradient(135deg,#e74c3c,#c0392b)}
+        .open-btn{background:linear-gradient(135deg,#2ecc71,#27ae60)}
+        .round-btn{background:linear-gradient(135deg,#3498db,#2980b9)}
+        .first-buzz{width:100%;text-align:center;padding:20px;border-radius:14px;margin-bottom:1rem;background:rgba(255,215,0,.1);border:1px solid rgba(255,215,0,.3)}
+        .first-buzz .winner-name{font-size:1.8rem;font-weight:900;color:#ffd700;margin-bottom:4px}
+        .first-buzz .winner-label{font-size:.75rem;color:#aaa;text-transform:uppercase;letter-spacing:2px}
+        .first-buzz.hidden{display:none}
+
+        /* ── Player Join ── */
+        .join-form{width:100%}
+        .join-form .text-input{margin-bottom:10px}
+        .join-form .code-input{font-size:2rem;letter-spacing:8px;text-transform:uppercase;font-weight:700;font-family:monospace}
+
+        /* ── Player Game ── */
+        .player-game-screen{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;min-height:70vh;min-height:70dvh}
+        .mega-buzzer{width:85vw;height:85vw;max-width:320px;max-height:320px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s;position:relative}
+        .mega-buzzer:active:not(.disabled){transform:scale(.9)}
+        .mega-buzzer.disabled{opacity:.3;pointer-events:none}
+        .mega-buzzer .buzz-text{color:rgba(255,255,255,.95);font-size:2.5rem;font-weight:900;text-transform:uppercase;letter-spacing:4px;text-shadow:0 2px 4px rgba(0,0,0,.3);pointer-events:none}
+        .player-status{margin-top:1.5rem;text-align:center;font-size:1rem;color:#aaa}
+        .player-status.buzzed{color:#ffd700;font-weight:700;font-size:1.3rem}
+        .player-status.waiting{color:#f39c12}
+        .player-status.locked{color:#e74c3c}
+        .player-connection{position:fixed;top:12px;right:12px;font-size:.7rem;padding:4px 10px;border-radius:20px;background:rgba(0,0,0,.5)}
+
+        /* ── Log Panel ── */
+        .master-log{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px;margin-top:auto}
+        .log-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+        .log-header h2{color:#ccc;font-size:.8rem;text-transform:uppercase;letter-spacing:2px}
+        .log-entries{max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+        .log-entry{display:flex;align-items:center;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.05);animation:slide-in .3s ease}
+        .log-entry:last-child{border-bottom:none}
+        @keyframes slide-in{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+        .log-rank{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.75rem;margin-right:10px;flex-shrink:0}
+        .log-rank.first{background:#ffd700;color:#1a1a2e}
+        .log-rank.second{background:#c0c0c0;color:#1a1a2e}
+        .log-rank.third{background:#cd7f32;color:#1a1a2e}
+        .log-rank.other{background:#333;color:#aaa}
+        .log-color-dot{width:10px;height:10px;border-radius:50%;margin-right:8px;flex-shrink:0}
+        .log-name{flex:1;color:#fff;font-size:.9rem;font-weight:600}
+        .log-time{color:#888;font-size:.7rem;font-family:monospace}
+        .log-round-divider{text-align:center;color:#666;font-size:.7rem;text-transform:uppercase;letter-spacing:2px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+        .empty-log{color:#555;text-align:center;padding:20px;font-size:.85rem;font-style:italic}
+
+        /* ── Flash ── */
+        .flash-overlay{position:fixed;top:0;left:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .15s;z-index:100}
+        .flash-overlay.active{opacity:1}
+
+        /* ── Connection toast ── */
+        .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:10px;font-size:.85rem;z-index:200;opacity:0;transition:opacity .3s;pointer-events:none}
+        .toast.show{opacity:1}
+    </style>
+</head>
+<body ontouchstart="">
+
+<!-- ══ ROLE SELECT ══ -->
+<div class="screen active" id="roleScreen">
+    <div class="title">Quiz Buzzer</div>
+    <div class="subtitle">Choose your role to get started</div>
+    <button class="role-card host-card" id="chooseHost">
+        <div class="icon">👑</div>
+        <h2>Host</h2>
+        <p>Create a game room, control rounds, and see who buzzed first</p>
+    </button>
+    <button class="role-card player-card" id="choosePlayer">
+        <div class="icon">🔔</div>
+        <h2>Player</h2>
+        <p>Join a game room and buzz in to answer</p>
+    </button>
+</div>
+
+<!-- ══ HOST LOBBY ══ -->
+<div class="screen" id="hostLobbyScreen">
+    <div class="title" style="font-size:1.3rem">Game Room</div>
+    <div class="subtitle">Share this code with your players</div>
+    <div class="room-code-display">
+        <div class="label">Room Code</div>
+        <div class="code" id="roomCode">----</div>
+    </div>
+    <div class="player-count" id="playerCount">0 players connected</div>
+    <div class="connected-list" id="connectedList"></div>
+    <button class="pill-btn" style="background:linear-gradient(135deg,#2ecc71,#27ae60)" id="startGameBtn" disabled>Start Game</button>
+    <button class="small-btn" id="hostBackBtn" style="margin-top:8px">← Back</button>
+</div>
+
+<!-- ══ HOST GAME ══ -->
+<div class="screen" id="hostGameScreen">
+    <div class="top-bar">
+        <button class="small-btn" id="hostLobbyBtn">← Lobby</button>
+        <span class="round-label" id="hostRoundLabel">Round 1</span>
+        <button class="small-btn" id="hostNewRoundBtn">New Round</button>
+    </div>
+
+    <div class="buzzer-status locked" id="buzzerStatusBar">🔒 Buzzers Locked</div>
+
+    <div class="host-controls">
+        <button class="pill-btn open-btn" id="openBuzzBtn">Open Buzzers</button>
+        <button class="pill-btn lock-btn" id="lockBuzzBtn" style="display:none">Lock Buzzers</button>
+    </div>
+
+    <div class="first-buzz hidden" id="firstBuzzPanel">
+        <div class="winner-label">First to Buzz</div>
+        <div class="winner-name" id="firstBuzzName">-</div>
+    </div>
+
+    <div class="master-log">
+        <div class="log-header">
+            <h2>Buzz Log</h2>
+            <button class="small-btn" id="clearLogBtn">Clear</button>
+        </div>
+        <div class="log-entries" id="logEntries">
+            <div class="empty-log" id="emptyMsg">Waiting for buzzes...</div>
+        </div>
+    </div>
+</div>
+
+<!-- ══ PLAYER JOIN ══ -->
+<div class="screen" id="playerJoinScreen">
+    <div class="title" style="font-size:1.3rem">Join Game</div>
+    <div class="subtitle">Enter the room code from your host</div>
+    <div class="join-form">
+        <input class="text-input code-input" id="joinCodeInput" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <input class="text-input" id="joinNameInput" placeholder="Your name" maxlength="20" autocomplete="off">
+        <button class="pill-btn" style="background:linear-gradient(135deg,#e74c3c,#c0392b);margin-top:10px" id="joinBtn" disabled>Join</button>
+    </div>
+    <button class="small-btn" id="playerBackBtn" style="margin-top:12px">← Back</button>
+</div>
+
+<!-- ══ PLAYER GAME ══ -->
+<div class="screen" id="playerGameScreen">
+    <div class="player-connection" id="playerConnStatus"><span class="status-dot green"></span>Connected</div>
+    <div class="player-game-screen">
+        <button class="mega-buzzer disabled" id="megaBuzzer">
+            <span class="buzz-text">BUZZ!</span>
+        </button>
+        <div class="player-status locked" id="playerStatus">Waiting for host to open buzzers...</div>
+    </div>
+</div>
+
+<div class="flash-overlay" id="flashOverlay"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Constants ──
+var COLORS = [
+    {bg:'linear-gradient(135deg,#e74c3c,#c0392b)',hex:'#e74c3c'},
+    {bg:'linear-gradient(135deg,#3498db,#2980b9)',hex:'#3498db'},
+    {bg:'linear-gradient(135deg,#2ecc71,#27ae60)',hex:'#2ecc71'},
+    {bg:'linear-gradient(135deg,#f39c12,#e67e22)',hex:'#f39c12'},
+    {bg:'linear-gradient(135deg,#9b59b6,#8e44ad)',hex:'#9b59b6'},
+    {bg:'linear-gradient(135deg,#1abc9c,#16a085)',hex:'#1abc9c'},
+    {bg:'linear-gradient(135deg,#e84393,#d63031)',hex:'#e84393'},
+    {bg:'linear-gradient(135deg,#fd79a8,#e17055)',hex:'#fd79a8'}
+];
+
+var PEER_PREFIX = 'quizbzz-';
+
+// ── State ──
+var peer = null;
+var hostConns = [];    // host: array of { conn, name, color, index }
+var playerConn = null; // player: connection to host
+var roundNum = 1;
+var buzzOrder = [];    // host: buzzes this round [{name, color, time}]
+var buzzersOpen = false;
+var playerBuzzed = false;
+var playerColor = COLORS[0];
+var playerName = '';
+var myRoomCode = '';
+
+// ── Audio ──
+var audioCtx = null;
+function initAudio(){
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+}
+function playBuzzerSound(){
+    initAudio();
+    var now=audioCtx.currentTime;
+    var o1=audioCtx.createOscillator(),g1=audioCtx.createGain();
+    o1.type='square';o1.frequency.setValueAtTime(800,now);o1.frequency.exponentialRampToValueAtTime(400,now+.3);
+    g1.gain.setValueAtTime(.4,now);g1.gain.exponentialRampToValueAtTime(.01,now+.5);
+    o1.connect(g1);g1.connect(audioCtx.destination);o1.start(now);o1.stop(now+.5);
+    var o2=audioCtx.createOscillator(),g2=audioCtx.createGain();
+    o2.type='sawtooth';o2.frequency.setValueAtTime(600,now);o2.frequency.exponentialRampToValueAtTime(300,now+.3);
+    g2.gain.setValueAtTime(.2,now);g2.gain.exponentialRampToValueAtTime(.01,now+.4);
+    o2.connect(g2);g2.connect(audioCtx.destination);o2.start(now);o2.stop(now+.4);
+    var o3=audioCtx.createOscillator(),g3=audioCtx.createGain();
+    o3.type='sine';o3.frequency.setValueAtTime(1200,now);
+    g3.gain.setValueAtTime(.5,now);g3.gain.exponentialRampToValueAtTime(.01,now+.05);
+    o3.connect(g3);g3.connect(audioCtx.destination);o3.start(now);o3.stop(now+.05);
+}
+document.addEventListener('touchstart',initAudio,{once:true});
+document.addEventListener('click',initAudio,{once:true});
+
+// ── Helpers ──
+function escapeHtml(t){var d=document.createElement('div');d.textContent=t;return d.innerHTML}
+function showScreen(id){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active')});document.getElementById(id).classList.add('active')}
+function genCode(){var c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';var r='';for(var i=0;i<4;i++) r+=c[Math.floor(Math.random()*c.length)];return r}
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2500)}
+function flash(color){var f=document.getElementById('flashOverlay');f.style.background=(color||'#ff4444')+'44';f.classList.add('active');setTimeout(function(){f.classList.remove('active')},250)}
+
+// ══════════════════════════════════════
+// ── ROLE SELECT ──
+// ══════════════════════════════════════
+function onChooseHost(e){e.preventDefault();initHost()}
+function onChoosePlayer(e){e.preventDefault();showScreen('playerJoinScreen');document.getElementById('joinCodeInput').focus()}
+document.getElementById('chooseHost').addEventListener('click',onChooseHost);
+document.getElementById('chooseHost').addEventListener('touchend',onChooseHost);
+document.getElementById('choosePlayer').addEventListener('click',onChoosePlayer);
+document.getElementById('choosePlayer').addEventListener('touchend',onChoosePlayer);
+
+// ══════════════════════════════════════
+// ── HOST ──
+// ══════════════════════════════════════
+function initHost(){
+    myRoomCode = genCode();
+    document.getElementById('roomCode').textContent = myRoomCode;
+    showScreen('hostLobbyScreen');
+    hostConns = [];
+    updateConnectedList();
+
+    if(peer) peer.destroy();
+    peer = new Peer(PEER_PREFIX + myRoomCode, {debug:0});
+
+    peer.on('open',function(){
+        showToast('Room created: ' + myRoomCode);
+    });
+
+    peer.on('error',function(err){
+        if(err.type==='unavailable-id'){
+            myRoomCode = genCode();
+            document.getElementById('roomCode').textContent = myRoomCode;
+            peer.destroy();
+            peer = new Peer(PEER_PREFIX + myRoomCode, {debug:0});
+            peer.on('open',function(){ showToast('Room created: '+myRoomCode) });
+            peer.on('connection', handleHostConnection);
+            peer.on('error',function(e2){ showToast('Error: '+e2.type) });
+        } else {
+            showToast('Error: '+err.type);
+        }
+    });
+
+    peer.on('connection', handleHostConnection);
+}
+
+function handleHostConnection(conn){
+    conn.on('open',function(){
+        conn.on('data',function(data){
+            if(data.type==='join'){
+                var idx = hostConns.length;
+                var color = COLORS[idx % COLORS.length];
+                var entry = {conn:conn, name:data.name, color:color, index:idx};
+                hostConns.push(entry);
+                conn.send({type:'welcome', color:color, playerIndex:idx, round:roundNum, buzzersOpen:buzzersOpen});
+                updateConnectedList();
+                showToast(data.name + ' joined!');
+                playBuzzerSound();
+            }
+            if(data.type==='buzz'){
+                handleBuzz(data);
+            }
+        });
+        conn.on('close',function(){
+            hostConns = hostConns.filter(function(e){return e.conn!==conn});
+            updateConnectedList();
+        });
+    });
+}
+
+function updateConnectedList(){
+    var list = document.getElementById('connectedList');
+    var count = document.getElementById('playerCount');
+    count.textContent = hostConns.length + ' player' + (hostConns.length!==1?'s':'') + ' connected';
+    list.innerHTML = '';
+    hostConns.forEach(function(p){
+        var div = document.createElement('div');
+        div.className = 'connected-player';
+        div.style.background = p.color.hex + '15';
+        div.innerHTML = '<div class="dot" style="background:'+p.color.hex+'"></div><div class="pname">'+escapeHtml(p.name)+'</div>';
+        list.appendChild(div);
+    });
+    document.getElementById('startGameBtn').disabled = hostConns.length < 1;
+}
+
+function handleBuzz(data){
+    if(!buzzersOpen) return;
+    var player = hostConns.find(function(p){return p.name===data.name});
+    if(!player) return;
+    if(buzzOrder.find(function(b){return b.name===data.name})) return;
+
+    buzzOrder.push({name:data.name, color:player.color, time:data.time, index:player.index});
+    playBuzzerSound();
+    flash(player.color.hex);
+
+    // Show first buzz
+    if(buzzOrder.length===1){
+        document.getElementById('firstBuzzPanel').classList.remove('hidden');
+        document.getElementById('firstBuzzName').textContent = data.name;
+        document.getElementById('firstBuzzName').style.color = player.color.hex;
+    }
+
+    addHostLogEntry(data.name, player.color, buzzOrder.length);
+
+    // Notify all players of buzz order
+    hostConns.forEach(function(p){
+        try{p.conn.send({type:'buzz-result', order:buzzOrder.map(function(b){return{name:b.name,rank:buzzOrder.indexOf(b)+1}})})}catch(e){}
+    });
+}
+
+// Host game controls
+document.getElementById('startGameBtn').addEventListener('click',function(){
+    showScreen('hostGameScreen');
+    roundNum = 1;
+    buzzOrder = [];
+    buzzersOpen = false;
+    document.getElementById('hostRoundLabel').textContent = 'Round 1';
+    updateBuzzerStatus();
+});
+
+document.getElementById('openBuzzBtn').addEventListener('click',function(){
+    buzzersOpen = true;
+    buzzOrder = [];
+    document.getElementById('firstBuzzPanel').classList.add('hidden');
+    updateBuzzerStatus();
+    hostConns.forEach(function(p){try{p.conn.send({type:'round-open',round:roundNum})}catch(e){}});
+    showToast('Buzzers are OPEN!');
+});
+
+document.getElementById('lockBuzzBtn').addEventListener('click',function(){
+    buzzersOpen = false;
+    updateBuzzerStatus();
+    hostConns.forEach(function(p){try{p.conn.send({type:'lock'})}catch(e){}});
+});
+
+document.getElementById('hostNewRoundBtn').addEventListener('click',function(){
+    roundNum++;
+    buzzOrder = [];
+    buzzersOpen = false;
+    document.getElementById('hostRoundLabel').textContent = 'Round '+roundNum;
+    document.getElementById('firstBuzzPanel').classList.add('hidden');
+    updateBuzzerStatus();
+
+    // Add divider to log
+    var le = document.getElementById('logEntries');
+    var em = document.getElementById('emptyMsg');
+    if(em) em.remove();
+    var div = document.createElement('div');
+    div.className='log-round-divider';
+    div.textContent = '— Round '+roundNum+' —';
+    le.appendChild(div);
+
+    hostConns.forEach(function(p){try{p.conn.send({type:'new-round',round:roundNum})}catch(e){}});
+    showToast('Round '+roundNum);
+});
+
+function updateBuzzerStatus(){
+    var bar = document.getElementById('buzzerStatusBar');
+    var openBtn = document.getElementById('openBuzzBtn');
+    var lockBtn = document.getElementById('lockBuzzBtn');
+    if(buzzersOpen){
+        bar.className='buzzer-status open';
+        bar.innerHTML='🟢 Buzzers Open!';
+        openBtn.style.display='none';
+        lockBtn.style.display='';
+    } else {
+        bar.className='buzzer-status locked';
+        bar.innerHTML='🔒 Buzzers Locked';
+        openBtn.style.display='';
+        lockBtn.style.display='none';
+    }
+}
+
+function addHostLogEntry(name,color,rank){
+    var le=document.getElementById('logEntries');
+    var em=document.getElementById('emptyMsg');if(em)em.remove();
+    var now=new Date();
+    var time=now.toLocaleTimeString('en-US',{hour12:true,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    var ms=String(now.getMilliseconds()).padStart(3,'0');
+    var rc='other';if(rank===1)rc='first';else if(rank===2)rc='second';else if(rank===3)rc='third';
+    var entry=document.createElement('div');entry.className='log-entry';
+    entry.innerHTML='<div class="log-rank '+rc+'">'+rank+'</div><div class="log-color-dot" style="background:'+color.hex+'"></div><div class="log-name">'+escapeHtml(name)+'</div><div class="log-time">'+time+'.'+ms+'</div>';
+    le.appendChild(entry);
+    entry.scrollIntoView({behavior:'smooth',block:'end'});
+}
+
+document.getElementById('clearLogBtn').addEventListener('click',function(){
+    document.getElementById('logEntries').innerHTML='<div class="empty-log" id="emptyMsg">Waiting for buzzes...</div>';
+});
+
+document.getElementById('hostLobbyBtn').addEventListener('click',function(){showScreen('hostLobbyScreen')});
+document.getElementById('hostBackBtn').addEventListener('click',function(){if(peer){peer.destroy();peer=null}showScreen('roleScreen')});
+
+// ══════════════════════════════════════
+// ── PLAYER ──
+// ══════════════════════════════════════
+var joinCodeInput = document.getElementById('joinCodeInput');
+var joinNameInput = document.getElementById('joinNameInput');
+var joinBtn = document.getElementById('joinBtn');
+
+function checkJoinReady(){
+    joinBtn.disabled = !(joinCodeInput.value.trim().length===4 && joinNameInput.value.trim().length>0);
+}
+joinCodeInput.addEventListener('input',function(){
+    this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    checkJoinReady();
+    if(this.value.length===4) joinNameInput.focus();
+});
+joinNameInput.addEventListener('input',checkJoinReady);
+
+joinBtn.addEventListener('click',function(){
+    playerName = joinNameInput.value.trim();
+    var code = joinCodeInput.value.trim().toUpperCase();
+    connectToHost(code);
+});
+
+document.getElementById('playerBackBtn').addEventListener('click',function(){showScreen('roleScreen')});
+
+function connectToHost(code){
+    showToast('Connecting...');
+    if(peer) peer.destroy();
+    peer = new Peer(undefined,{debug:0});
+
+    peer.on('open',function(){
+        playerConn = peer.connect(PEER_PREFIX + code, {reliable:true});
+
+        playerConn.on('open',function(){
+            playerConn.send({type:'join', name:playerName});
+        });
+
+        playerConn.on('data',function(data){
+            if(data.type==='welcome'){
+                playerColor = data.color;
+                playerBuzzed = false;
+                showScreen('playerGameScreen');
+                setupPlayerBuzzer(data.buzzersOpen);
+                showToast('Connected!');
+            }
+            if(data.type==='round-open'){
+                playerBuzzed = false;
+                setupPlayerBuzzer(true);
+                if(navigator.vibrate) navigator.vibrate([50,50,50]);
+            }
+            if(data.type==='lock'){
+                setupPlayerBuzzer(false);
+            }
+            if(data.type==='new-round'){
+                playerBuzzed = false;
+                setupPlayerBuzzer(false);
+                showToast('Round '+data.round);
+            }
+            if(data.type==='buzz-result'){
+                var me = data.order.find(function(b){return b.name===playerName});
+                if(me){
+                    var ps = document.getElementById('playerStatus');
+                    if(me.rank===1){ps.textContent='🥇 You buzzed FIRST!';ps.className='player-status buzzed'}
+                    else if(me.rank===2){ps.textContent='🥈 You buzzed #2';ps.className='player-status buzzed'}
+                    else if(me.rank===3){ps.textContent='🥉 You buzzed #3';ps.className='player-status buzzed'}
+                    else{ps.textContent='You buzzed #'+me.rank;ps.className='player-status buzzed'}
+                }
+            }
+        });
+
+        playerConn.on('close',function(){
+            document.getElementById('playerConnStatus').innerHTML='<span class="status-dot red"></span>Disconnected';
+            showToast('Disconnected from host');
+        });
+
+        playerConn.on('error',function(){
+            showToast('Connection failed');
+        });
+    });
+
+    peer.on('error',function(err){
+        if(err.type==='peer-unavailable'){
+            showToast('Room not found. Check the code.');
+        } else {
+            showToast('Error: '+err.type);
+        }
+    });
+}
+
+function setupPlayerBuzzer(open){
+    var buzzer = document.getElementById('megaBuzzer');
+    var status = document.getElementById('playerStatus');
+    buzzer.style.background = playerColor.bg;
+    buzzer.style.boxShadow = '0 10px 40px '+playerColor.hex+'55, inset 0 -8px 20px rgba(0,0,0,.3), inset 0 8px 20px rgba(255,255,255,.1)';
+
+    if(playerBuzzed){
+        buzzer.classList.add('disabled');
+        // status already set by buzz-result
+    } else if(open){
+        buzzer.classList.remove('disabled');
+        status.textContent='TAP TO BUZZ!';
+        status.className='player-status waiting';
+    } else {
+        buzzer.classList.add('disabled');
+        status.textContent='Waiting for host to open buzzers...';
+        status.className='player-status locked';
+    }
+}
+
+// Player buzzer tap
+var megaBuzzer = document.getElementById('megaBuzzer');
+function playerBuzz(e){
+    e.preventDefault();
+    if(megaBuzzer.classList.contains('disabled')||playerBuzzed) return;
+    playerBuzzed = true;
+    playBuzzerSound();
+    flash(playerColor.hex);
+    if(navigator.vibrate) navigator.vibrate(150);
+    megaBuzzer.classList.add('disabled');
+    var ps = document.getElementById('playerStatus');
+    ps.textContent = 'BUZZED!';
+    ps.className = 'player-status buzzed';
+
+    if(playerConn){
+        var now = new Date();
+        playerConn.send({type:'buzz', name:playerName, time:now.toLocaleTimeString('en-US',{hour12:true,hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'+String(now.getMilliseconds()).padStart(3,'0')});
+    }
+}
+megaBuzzer.addEventListener('touchstart',playerBuzz);
+megaBuzzer.addEventListener('mousedown',playerBuzz);
+</script>
+</body>
+</html>
