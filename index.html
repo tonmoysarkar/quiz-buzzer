@@ -218,20 +218,15 @@ var COLORS = [
 
 var PEER_PREFIX = 'quizbzz-';
 
-var PEER_CONFIG = {
-    debug: 1,
-    host: '0.peerjs.com',
-    port: 443,
-    secure: true,
-    path: '/',
-    config: {
-        iceServers: [
-            {urls: 'stun:stun.l.google.com:19302'},
-            {urls: 'stun:stun1.l.google.com:19302'},
-            {urls: 'stun:stun2.l.google.com:19302'}
-        ]
-    }
+var ICE_SERVERS = {
+    iceServers: [
+        {urls: 'stun:stun.l.google.com:19302'},
+        {urls: 'stun:stun1.l.google.com:19302'},
+        {urls: 'stun:stun2.l.google.com:19302'}
+    ]
 };
+
+var hostRetries = 0;
 
 // ── State ──
 var peer = null;
@@ -304,11 +299,11 @@ function initHost(){
 
 function createHostPeer(code){
     if(peer) peer.destroy();
-    var opts = JSON.parse(JSON.stringify(PEER_CONFIG));
-    peer = new Peer(PEER_PREFIX + code, opts);
+    peer = new Peer(PEER_PREFIX + code, {debug:0, config: ICE_SERVERS});
 
     peer.on('open',function(id){
-        document.getElementById('roomStatus').textContent = '✓ Room ready — share the code!';
+        hostRetries = 0;
+        document.getElementById('roomStatus').textContent = '\u2713 Room ready \u2014 share the code!';
         document.getElementById('roomStatus').style.color = '#2ecc71';
         showToast('Room created: ' + code);
     });
@@ -318,8 +313,18 @@ function createHostPeer(code){
             myRoomCode = genCode();
             document.getElementById('roomCode').textContent = myRoomCode;
             createHostPeer(myRoomCode);
+        } else if(err.type==='network' || err.type==='server-error' || err.type==='socket-error' || err.type==='socket-closed'){
+            if(hostRetries < 3){
+                hostRetries++;
+                document.getElementById('roomStatus').textContent = 'Retrying... ('+hostRetries+'/3)';
+                document.getElementById('roomStatus').style.color = '#f39c12';
+                setTimeout(function(){createHostPeer(code)}, 2000);
+            } else {
+                document.getElementById('roomStatus').textContent = 'Could not connect. Check your internet and reload.';
+                document.getElementById('roomStatus').style.color = '#e74c3c';
+            }
         } else {
-            document.getElementById('roomStatus').textContent = 'Error: '+err.type+' — tap to retry';
+            document.getElementById('roomStatus').textContent = 'Error: '+err.type;
             document.getElementById('roomStatus').style.color = '#e74c3c';
             showToast('Error: '+err.type);
         }
@@ -327,9 +332,12 @@ function createHostPeer(code){
 
     peer.on('connection', handleHostConnection);
     peer.on('disconnected',function(){
-        document.getElementById('roomStatus').textContent = 'Reconnecting...';
-        document.getElementById('roomStatus').style.color = '#f39c12';
-        peer.reconnect();
+        if(hostRetries < 3){
+            hostRetries++;
+            document.getElementById('roomStatus').textContent = 'Reconnecting... ('+hostRetries+'/3)';
+            document.getElementById('roomStatus').style.color = '#f39c12';
+            setTimeout(function(){createHostPeer(code)}, 2000);
+        }
     });
 }
 
@@ -522,8 +530,7 @@ function attemptConnect(code){
     joinBtn.textContent = 'Connecting...';
 
     if(peer) peer.destroy();
-    var opts = JSON.parse(JSON.stringify(PEER_CONFIG));
-    peer = new Peer(undefined, opts);
+    peer = new Peer(undefined, {debug:0, config: ICE_SERVERS});
 
     peer.on('open',function(){
         playerConn = peer.connect(PEER_PREFIX + code, {reliable:true, serialization:'json'});
